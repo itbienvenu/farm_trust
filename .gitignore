@@ -24,7 +24,14 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
+.env
 .env*.local
+
+# sqlite
+prisma/*.db
+prisma/*.db-journal
+*.db
+*.db-journal
 
 # vercel
 .vercel
@@ -32,3 +39,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/lib/generated/prisma

@@ -1,0 +1,187 @@
+// Farm Trust — Prisma schema (SQLite for local; switch provider to postgresql for production)
+// Note: SQLite has no enums — constrained via Zod at the API layer.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                        String    @id @default(cuid())
+  email                     String    @unique
+  phone                     String?   @unique
+  passwordHash              String
+  fullName                  String
+  /// FARMER | COOPERATIVE | BANK | ENTERPRISE | ADMIN
+  role                      String    @default("FARMER")
+  /// en | rw
+  language                  String    @default("en")
+  /// BASIC | FARMER_PRO | ENTERPRISE
+  subscriptionTier          String    @default("BASIC")
+  subscriptionExpiresAt     DateTime?
+  advisorQuestionsThisMonth Int       @default(0)
+  advisorMonthKey           String    @default("")
+  organizationName          String?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  farms            Farm[]
+  chatMessages     ChatMessage[]
+  creditSnapshots  CreditScoreSnapshot[]
+}
+
+model Farm {
+  id           String   @id @default(cuid())
+  userId       String
+  fullName     String
+  phone        String
+  district     String
+  nationalId   String?
+  farmSizeHa   Float
+  /// JSON array of crop type strings, e.g. ["maize","beans"]
+  primaryCrops String   @default("[]")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  crops           Crop[]
+  harvests        Harvest[]
+  sales           Sale[]
+  expenses        Expense[]
+  creditSnapshots CreditScoreSnapshot[]
+
+  @@index([userId])
+  @@index([updatedAt])
+}
+
+model Crop {
+  id           String    @id @default(cuid())
+  farmId       String
+  /// Client-supplied id for offline idempotent sync
+  clientId     String?
+  /// maize | beans | coffee | cassava | rice
+  type         String
+  plotSizeHa   Float
+  plantingDate DateTime
+  season       String
+  isSample     Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  farm     Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  harvests Harvest[]
+
+  @@unique([farmId, clientId])
+  @@index([farmId, updatedAt])
+  @@index([farmId, season])
+}
+
+model Harvest {
+  id         String    @id @default(cuid())
+  farmId     String
+  cropId     String?
+  clientId   String?
+  cropType   String
+  quantityKg Float
+  date       DateTime
+  season     String
+  plotSizeHa Float
+  isSample   Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  farm Farm  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crop Crop? @relation(fields: [cropId], references: [id], onDelete: SetNull)
+
+  @@unique([farmId, clientId])
+  @@index([farmId, updatedAt])
+  @@index([farmId, season])
+}
+
+model Sale {
+  id         String    @id @default(cuid())
+  farmId     String
+  clientId   String?
+  cropType   String
+  quantityKg Float
+  pricePerKg Float
+  /// middleman | direct | cooperative
+  buyerType  String
+  date       DateTime
+  season     String
+  isSample   Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, clientId])
+  @@index([farmId, updatedAt])
+  @@index([farmId, season])
+}
+
+model Expense {
+  id        String    @id @default(cuid())
+  farmId    String
+  clientId  String?
+  cropType  String
+  /// seeds | fertilizer | labor | equipment | transport
+  category  String
+  amount    Float
+  date      DateTime
+  season    String
+  isSample  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, clientId])
+  @@index([farmId, updatedAt])
+  @@index([farmId, season])
+}
+
+model CreditScoreSnapshot {
+  id                  String   @id @default(cuid())
+  userId              String
+  farmId              String
+  total               Int
+  profileCompleteness Int
+  recordConsistency   Int
+  revenueTrend        Int
+  expenseRatio        Int
+  diversification     Int
+  explanationEn       String?
+  explanationRw       String?
+  actionEn            String?
+  actionRw            String?
+  createdAt           DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  farm Farm @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  farmId    String?
+  role      String
+  content   String
+  language  String   @default("en")
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
